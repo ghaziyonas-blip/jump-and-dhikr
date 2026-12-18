@@ -218,7 +218,7 @@
       transform: scale(0.92);
     }
     .btn-jump.cooldown {
-      opacity: 0.55;
+      opacity: 0.65;
       background: linear-gradient(135deg, #475569, #334155);
       border-color: #94a3b8;
       box-shadow: none;
@@ -392,7 +392,7 @@
       </div>
 
       <div class="right-col">
-        <div class="stage-pill" id="stage-label">المرحلة 1: ثبات واختفاء</div>
+        <div class="stage-pill" id="stage-label">المرحلة 1: ثبات واختفاء سريع</div>
         <button class="btn-jump" id="jump-btn">اقفز</button>
       </div>
     </div>
@@ -413,7 +413,7 @@
       <h1>قفزة وذكر</h1>
       <p>
         اختر الذكر الذي تريد البدء به (كل ذكر له لون كرة وأسطح خاص فوق الحمم البركانية).<br>
-        عند كل هبوط يُقفل القفز حتى يُكمل صوت الذكر لكي يُنطق كاملاً.
+        الأسطح المختفية محمية أثناء نطق الذكر حتى لا تسقط قبل أن يُفتح القفز.
       </p>
       <div class="mode-grid" id="start-mode-grid"></div>
       <button class="primary-btn" id="start-btn">ابدأ بأستغفر الله</button>
@@ -424,7 +424,7 @@
   <div class="overlay hidden" id="gameover-overlay">
     <div class="card">
       <h1 style="color:#fb923c;">انتهت الجولة</h1>
-      <p>اختر أي مرحلة تريد الدخول إليها مباشرة:</p>
+      <p>سقطت في الحمم! اختر أي مرحلة تريد الدخول إليها مباشرة:</p>
       <div class="result-grid">
         <div class="result-box">
           <div class="val" id="go-score">0</div>
@@ -452,7 +452,6 @@
   <script>
     (() => {
       // ================== DHIKR CONFIG WITH UNIQUE THEMES ==================
-      // Lava stays volcanic red/orange in every mode!
       const DHIKR_LIST = [
         {
           text: 'أستغفر الله',
@@ -516,7 +515,7 @@
       let isMuted = false;
       let audioCtx = null;
       const dhikrAudios = {};
-      let dhikrSpeaking = false; // Locks next jump until current dhikr finishes!
+      let dhikrSpeaking = false;
       let dhikrUnlockTimer = null;
 
       function initAudio() {
@@ -562,6 +561,36 @@
         setTimeout(() => playTone(660, 0.35, 'sine', 0.1, 880), 160);
       }
 
+      // Lava fall sound (deep drop + filtered lava hiss, no music)
+      function playLavaFallSFX() {
+        if (isMuted || !audioCtx) return;
+        playTone(175, 0.55, 'sawtooth', 0.12, 42);
+        try {
+          const bufferSize = Math.floor(audioCtx.sampleRate * 0.65);
+          const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+          }
+          const noise = audioCtx.createBufferSource();
+          noise.buffer = buffer;
+
+          const filter = audioCtx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(950, audioCtx.currentTime);
+          filter.frequency.exponentialRampToValueAtTime(160, audioCtx.currentTime + 0.65);
+
+          const gain = audioCtx.createGain();
+          gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.65);
+
+          noise.connect(filter);
+          filter.connect(gain);
+          gain.connect(audioCtx.destination);
+          noise.start();
+        } catch (e) {}
+      }
+
       function setJumpLocked(locked, label = 'اقفز') {
         dhikrSpeaking = locked;
         if (locked) {
@@ -596,7 +625,6 @@
           utter.onend = onDone;
           utter.onerror = onDone;
           window.speechSynthesis.speak(utter);
-          // Safety unlock max 2.2s
           dhikrUnlockTimer = setTimeout(onDone, 2200);
         } catch (e) {
           setTimeout(onDone, 650);
@@ -621,7 +649,6 @@
           const p = audio.play();
           if (p !== undefined) {
             p.then(() => {
-              // Safety fallback in case onended doesn't fire on some mobile browsers
               const ms = Number.isFinite(audio.duration) && audio.duration > 0
                 ? Math.min(3500, Math.ceil(audio.duration * 1000) + 150)
                 : 1800;
@@ -663,7 +690,6 @@
         dhikrBannerEl.classList.add('dhikr-banner-anim');
       }
 
-      // Build Mode Selection Grids (Start & Game Over)
       function buildModeButtons(containerId, onSelect) {
         const container = document.getElementById(containerId);
         container.innerHTML = '';
@@ -688,7 +714,6 @@
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(window.innerWidth, window.innerHeight);
 
-      // Lights
       scene.add(new THREE.AmbientLight(0xffd2a6, 0.75));
       const dirLight = new THREE.DirectionalLight(0xfff1dc, 0.92);
       dirLight.position.set(10, 20, 12);
@@ -698,7 +723,7 @@
       lavaLight.position.set(0, -1, 0);
       scene.add(lavaLight);
 
-      // Lava Sea (Always stays volcanic red/orange!)
+      // Lava Sea (Always stays volcanic red/orange)
       const lavaGeo = new THREE.PlaneGeometry(180, 260, 28, 28);
       const lavaMat = new THREE.MeshStandardMaterial({
         color: 0xcc2b00,
@@ -755,9 +780,8 @@
       let totalLandings = 0;
       let score = 0;
       let lastPlatformId = 0;
-      let zigzagDir = 1; // Forces alternating left/right zig-zag path
+      let zigzagDir = 1;
 
-      // Calibrated Jump Physics (lands cleanly from A to B!)
       const GRAVITY = -26;
       const JUMP_VEL_Y = 11.2;
       const JUMP_SPEED_Z = -7.2;
@@ -799,7 +823,7 @@
           if (stage === 1) {
             type = r < 0.35 ? 'fade' : 'static';
           } else if (stage === 2) {
-            if (r < 0.32) type = 'moveFade';      // Moves AND fades!
+            if (r < 0.32) type = 'moveFade';
             else if (r < 0.65) type = 'moveX';
             else if (r < 0.85) type = 'fade';
             else type = 'static';
@@ -846,7 +870,6 @@
           speed: 1.05 + Math.random() * 0.65 + (stage * 0.12),
           ampX: 1.5 + Math.random() * 0.9,
           ampY: 0.75 + Math.random() * 0.4,
-          // Fast-disappear-after-landing timer (for fade / moveFade)
           steppedOn: false,
           collapseTimer: 0,
           hidden: false,
@@ -863,7 +886,6 @@
         const gapZ = 5.4 + Math.random() * 0.8;
         const nextZ = prev.z - gapZ;
 
-        // Zig-zag left and right so path is NOT a straight line!
         zigzagDir *= -1;
         const stepX = zigzagDir * (2.2 + Math.random() * 1.4);
         const nextX = Math.max(-4.2, Math.min(4.2, prev.baseX + stepX));
@@ -919,8 +941,10 @@
       }
 
       function triggerGameOver() {
+        if (state === 'gameover') return;
         state = 'gameover';
         releaseDhikrLock();
+        playLavaFallSFX();
         if (score > bestScore) {
           bestScore = score;
           localStorage.setItem('jump_dhikr_best', String(bestScore));
@@ -958,7 +982,6 @@
         }, 1900);
       }
 
-      // Wire Mode Buttons
       buildModeButtons('start-mode-grid', (idx) => startGame(idx));
       buildModeButtons('go-mode-grid', (idx) => startGame(idx));
       document.getElementById('start-btn').addEventListener('click', () => startGame(0));
@@ -1019,7 +1042,6 @@
         lastTime = now;
         elapsed += dt;
 
-        // Animate Lava (always red/orange volcanic!)
         lava.material.emissiveIntensity = 0.78 + Math.sin(elapsed * 2.4) * 0.18;
         lava.position.z = ball.position.z - 25;
         lavaLight.position.set(ball.position.x, -1, ball.position.z - 6);
@@ -1029,7 +1051,6 @@
             p.prevX = p.mesh.position.x;
             p.prevY = p.mesh.position.y;
 
-            // Movement
             if (p.type === 'moveX' || p.type === 'both' || p.type === 'moveFade') {
               p.mesh.position.x = p.baseX + Math.sin(elapsed * p.speed + p.phase) * p.ampX;
             }
@@ -1037,7 +1058,6 @@
               p.mesh.position.y = p.baseY + Math.sin(elapsed * (p.speed * 0.9) + p.phase) * p.ampY;
             }
 
-            // Fast disappear after landing + reappear later
             if (p.isFadeType) {
               if (p.hidden) {
                 p.respawnTimer -= dt;
@@ -1050,26 +1070,29 @@
                   p.mesh.visible = true;
                 }
               } else if (p.steppedOn) {
-                p.collapseTimer += dt;
-                // Visual warning flicker while counting down
-                p.mat.opacity = 0.35 + Math.abs(Math.sin(elapsed * 26)) * 0.6;
-                p.mat.emissive.setHex(0xff3300);
-                // Disappears quickly (0.95s after landing) so player must jump once dhikr finishes!
-                if (p.collapseTimer >= 0.95 && !dhikrSpeaking) {
-                  p.hidden = true;
-                  p.respawnTimer = 2.6;
-                  p.mesh.visible = false;
-                  if (currentPlatform === p) {
-                    currentPlatform = null;
-                    onGround = false;
-                    velY = -1;
+                // Protect the platform the player is standing on while Dhikr is speaking!
+                if (currentPlatform === p && dhikrSpeaking) {
+                  p.mat.opacity = 0.92;
+                  p.mat.emissive.setHex(DHIKR_LIST[dhikrIndex].ballEmissive);
+                } else {
+                  p.collapseTimer += dt;
+                  p.mat.opacity = 0.35 + Math.abs(Math.sin(elapsed * 26)) * 0.6;
+                  p.mat.emissive.setHex(0xff3300);
+                  if (p.collapseTimer >= 0.95) {
+                    p.hidden = true;
+                    p.respawnTimer = 2.6;
+                    p.mesh.visible = false;
+                    if (currentPlatform === p) {
+                      currentPlatform = null;
+                      onGround = false;
+                      velY = -1;
+                    }
                   }
                 }
               }
             }
           }
 
-          // 4-Way Movement
           let inputX = 0;
           let inputZ = 0;
           if (dpadState.left || keys['ArrowLeft'] || keys['KeyA']) inputX -= 1;
