@@ -1,0 +1,1187 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>قفزة وذكر - Jump & Dhikr</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #140804;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      color: #fff;
+      touch-action: none;
+    }
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    /* HUD */
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px 14px 16px;
+      z-index: 10;
+    }
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .stat-card {
+      background: rgba(20, 10, 6, 0.72);
+      border: 1px solid rgba(255, 160, 60, 0.35);
+      border-radius: 14px;
+      padding: 8px 12px;
+      backdrop-filter: blur(6px);
+      min-width: 96px;
+      text-align: center;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.4);
+    }
+    .stat-label {
+      font-size: 11px;
+      color: #ffd3a1;
+      opacity: 0.9;
+    }
+    .stat-value {
+      font-size: 18px;
+      font-weight: 800;
+      color: #fff;
+      margin-top: 2px;
+    }
+    .dhikr-center {
+      flex: 1;
+      text-align: center;
+      max-width: 240px;
+    }
+    .dhikr-badge {
+      background: linear-gradient(135deg, rgba(22, 163, 74, 0.88), rgba(15, 118, 110, 0.88));
+      border: 1.5px solid rgba(134, 239, 172, 0.65);
+      border-radius: 16px;
+      padding: 7px 14px;
+      font-size: 18px;
+      font-weight: 800;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.45);
+      box-shadow: 0 4px 18px rgba(34, 197, 94, 0.35);
+    }
+    .progress-wrap {
+      margin-top: 6px;
+      background: rgba(0,0,0,0.55);
+      border-radius: 99px;
+      height: 10px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #22c55e, #86efac);
+      transition: width 0.2s ease;
+    }
+    .progress-text {
+      font-size: 12px;
+      margin-top: 3px;
+      color: #d9f99d;
+      font-weight: 700;
+    }
+    #mute-btn {
+      pointer-events: auto;
+      background: rgba(20, 10, 6, 0.78);
+      border: 1px solid rgba(255, 200, 120, 0.45);
+      color: #fff;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    /* Floating Dhikr Banner on Landing */
+    #dhikr-banner {
+      position: fixed;
+      top: 19%;
+      left: 50%;
+      transform: translate(-50%, -14px) scale(0.85);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 15;
+      background: linear-gradient(135deg, rgba(21, 128, 61, 0.94), rgba(16, 185, 129, 0.92));
+      border: 2px solid #bbf7d0;
+      color: #fff;
+      padding: 10px 26px;
+      border-radius: 999px;
+      font-size: 26px;
+      font-weight: 900;
+      white-space: nowrap;
+      box-shadow: 0 0 28px rgba(74, 222, 128, 0.75);
+      text-shadow: 0 2px 10px rgba(0,0,0,0.4);
+    }
+    @keyframes bannerPop {
+      0%   { opacity: 0; transform: translate(-50%, -14px) scale(0.85); }
+      18%  { opacity: 1; transform: translate(-50%, 0) scale(1.06); }
+      80%  { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -12px) scale(0.95); }
+    }
+    .dhikr-banner-anim {
+      animation: bannerPop 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    /* Bottom Controls: 4-way D-Pad + Jump */
+    .hud-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+      direction: ltr;
+    }
+    .right-col {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      direction: rtl;
+    }
+    .stage-pill {
+      background: rgba(20, 10, 6, 0.74);
+      border: 1px solid rgba(255, 140, 60, 0.4);
+      border-radius: 12px;
+      padding: 5px 10px;
+      font-size: 11px;
+      color: #fed7aa;
+    }
+    .dpad {
+      pointer-events: auto;
+      display: grid;
+      grid-template-columns: 52px 52px 52px;
+      grid-template-rows: 52px 52px 52px;
+      gap: 5px;
+      align-items: center;
+      justify-items: center;
+    }
+    .dpad-btn {
+      width: 50px;
+      height: 50px;
+      border-radius: 14px;
+      background: rgba(25, 14, 10, 0.76);
+      border: 1.5px solid rgba(255, 190, 120, 0.45);
+      color: #fff;
+      font-size: 20px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+      touch-action: none;
+    }
+    .dpad-btn:active, .dpad-btn.active {
+      background: rgba(34, 197, 94, 0.75);
+      border-color: #bbf7d0;
+      transform: scale(0.92);
+    }
+    .dpad-up    { grid-column: 2; grid-row: 1; }
+    .dpad-left  { grid-column: 1; grid-row: 2; }
+    .dpad-right { grid-column: 3; grid-row: 2; }
+    .dpad-down  { grid-column: 2; grid-row: 3; }
+
+    .btn-jump {
+      pointer-events: auto;
+      background: linear-gradient(135deg, rgba(34, 197, 94, 0.94), rgba(21, 128, 61, 0.96));
+      box-shadow: 0 10px 28px rgba(34, 197, 94, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      border: 2px solid rgba(134, 239, 172, 0.65);
+      color: #fff;
+      font-size: 19px;
+      font-weight: 900;
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      cursor: pointer;
+      transition: transform 0.08s ease, opacity 0.2s ease, background 0.2s ease;
+    }
+    .btn-jump:active:not(:disabled) {
+      transform: scale(0.92);
+    }
+    .btn-jump.cooldown {
+      opacity: 0.55;
+      background: linear-gradient(135deg, #475569, #334155);
+      border-color: #94a3b8;
+      box-shadow: none;
+      font-size: 14px;
+    }
+    /* Overlays */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at center, rgba(40, 12, 4, 0.78), rgba(10, 4, 2, 0.92));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 30;
+      padding: 16px;
+      backdrop-filter: blur(4px);
+      overflow-y: auto;
+    }
+    .overlay.hidden {
+      display: none;
+    }
+    .card {
+      background: rgba(28, 12, 6, 0.94);
+      border: 1.5px solid rgba(251, 146, 60, 0.5);
+      border-radius: 24px;
+      padding: 22px 18px;
+      max-width: 410px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 18px 50px rgba(0,0,0,0.65);
+    }
+    .card h1 {
+      font-size: 28px;
+      color: #86efac;
+      margin-bottom: 6px;
+      text-shadow: 0 0 16px rgba(74, 222, 128, 0.4);
+    }
+    .card p {
+      font-size: 13px;
+      color: #fde68a;
+      line-height: 1.6;
+      margin-bottom: 14px;
+    }
+    .mode-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .mode-btn {
+      border: 1.5px solid rgba(255,255,255,0.22);
+      border-radius: 14px;
+      padding: 10px 8px;
+      font-size: 14px;
+      font-weight: 800;
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: rgba(255,255,255,0.08);
+      transition: transform 0.1s ease, border-color 0.2s ease;
+    }
+    .mode-btn:active {
+      transform: scale(0.95);
+    }
+    .mode-btn.full {
+      grid-column: span 2;
+    }
+    .mode-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      display: inline-block;
+      border: 1.5px solid rgba(255,255,255,0.8);
+    }
+    .primary-btn {
+      width: 100%;
+      background: linear-gradient(135deg, #22c55e, #15803d);
+      color: #fff;
+      border: none;
+      border-radius: 16px;
+      padding: 13px;
+      font-size: 17px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(34, 197, 94, 0.4);
+    }
+    .primary-btn:active {
+      transform: scale(0.97);
+    }
+    .result-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin: 10px 0 14px;
+    }
+    .result-box {
+      background: rgba(255,255,255,0.06);
+      border-radius: 12px;
+      padding: 8px;
+    }
+    .result-box .val {
+      font-size: 20px;
+      font-weight: 800;
+      color: #86efac;
+    }
+    .result-box .lbl {
+      font-size: 11px;
+      color: #fed7aa;
+    }
+    /* Portal Transition Overlay */
+    #portal-overlay {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle, rgba(134, 239, 172, 0.92), rgba(21, 128, 61, 0.95));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 40;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.4s ease;
+    }
+    #portal-overlay.active {
+      opacity: 1;
+    }
+    #portal-overlay h2 {
+      font-size: 28px;
+      margin-bottom: 10px;
+      text-shadow: 0 2px 10px rgba(0,0,0,0.3);
+    }
+    #portal-overlay p {
+      font-size: 22px;
+      font-weight: 800;
+      color: #fef9c3;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div class="hud-top">
+      <div class="stat-card">
+        <div class="stat-label">النقاط / الأفضل</div>
+        <div class="stat-value"><span id="score-val">0</span> / <span id="best-val">0</span></div>
+        <div class="stat-label" style="margin-top:2px;">الإجمالي: <span id="total-val">0</span></div>
+      </div>
+
+      <div class="dhikr-center">
+        <div class="dhikr-badge" id="dhikr-current">أستغفر الله</div>
+        <div class="progress-wrap">
+          <div class="progress-bar" id="dhikr-bar"></div>
+        </div>
+        <div class="progress-text"><span id="dhikr-count">0</span> / 100</div>
+      </div>
+
+      <button id="mute-btn" aria-label="كتم أو تشغيل الصوت">🔊</button>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="dpad" aria-label="أزرار التحكم في الاتجاهات">
+        <button class="dpad-btn dpad-up" data-dir="up">▲</button>
+        <button class="dpad-btn dpad-left" data-dir="left">◀</button>
+        <button class="dpad-btn dpad-right" data-dir="right">▶</button>
+        <button class="dpad-btn dpad-down" data-dir="down">▼</button>
+      </div>
+
+      <div class="right-col">
+        <div class="stage-pill" id="stage-label">المرحلة 1: ثبات واختفاء</div>
+        <button class="btn-jump" id="jump-btn">اقفز</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Dhikr Banner -->
+  <div id="dhikr-banner">أستغفر الله</div>
+
+  <!-- Portal Transition -->
+  <div id="portal-overlay">
+    <h2>أتممت 100 ذكر!</h2>
+    <p id="next-dhikr-text">الذكر التالي: الحمد لله</p>
+  </div>
+
+  <!-- Start Screen -->
+  <div class="overlay" id="start-overlay">
+    <div class="card">
+      <h1>قفزة وذكر</h1>
+      <p>
+        اختر الذكر الذي تريد البدء به (كل ذكر له لون كرة وأسطح خاص فوق الحمم البركانية).<br>
+        عند كل هبوط يُقفل القفز حتى يُكمل صوت الذكر لكي يُنطق كاملاً.
+      </p>
+      <div class="mode-grid" id="start-mode-grid"></div>
+      <button class="primary-btn" id="start-btn">ابدأ بأستغفر الله</button>
+    </div>
+  </div>
+
+  <!-- Game Over Screen -->
+  <div class="overlay hidden" id="gameover-overlay">
+    <div class="card">
+      <h1 style="color:#fb923c;">انتهت الجولة</h1>
+      <p>اختر أي مرحلة تريد الدخول إليها مباشرة:</p>
+      <div class="result-grid">
+        <div class="result-box">
+          <div class="val" id="go-score">0</div>
+          <div class="lbl">النقاط</div>
+        </div>
+        <div class="result-box">
+          <div class="val" id="go-best">0</div>
+          <div class="lbl">أفضل نتيجة</div>
+        </div>
+        <div class="result-box">
+          <div class="val" id="go-total">0</div>
+          <div class="lbl">إجمالي الهبوطات</div>
+        </div>
+        <div class="result-box">
+          <div class="val" id="go-dhikr">0/100</div>
+          <div class="lbl">عداد الذكر</div>
+        </div>
+      </div>
+      <div class="mode-grid" id="go-mode-grid"></div>
+      <button class="primary-btn" id="retry-btn">إعادة نفس المرحلة</button>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    (() => {
+      // ================== DHIKR CONFIG WITH UNIQUE THEMES ==================
+      // Lava stays volcanic red/orange in every mode!
+      const DHIKR_LIST = [
+        {
+          text: 'أستغفر الله',
+          file: 'istighfar.mp3',
+          ballColor: 0x22c55e,
+          ballEmissive: 0x15803d,
+          platStatic: 0x64748b,
+          platMove: 0x334155,
+          platFade: 0xd97706,
+          uiGrad: 'linear-gradient(135deg, rgba(22,163,74,0.9), rgba(15,118,110,0.9))',
+          dotColor: '#22c55e'
+        },
+        {
+          text: 'الحمد لله',
+          file: 'hamd.mp3',
+          ballColor: 0x38bdf8,
+          ballEmissive: 0x0284c7,
+          platStatic: 0x1e3a8a,
+          platMove: 0x0f766e,
+          platFade: 0x06b6d4,
+          uiGrad: 'linear-gradient(135deg, rgba(2,132,199,0.9), rgba(14,116,144,0.9))',
+          dotColor: '#38bdf8'
+        },
+        {
+          text: 'سبحان الله',
+          file: 'tasbih.mp3',
+          ballColor: 0xc084fc,
+          ballEmissive: 0x7e22ce,
+          platStatic: 0x581c87,
+          platMove: 0x4c1d95,
+          platFade: 0xe879f9,
+          uiGrad: 'linear-gradient(135deg, rgba(126,34,206,0.9), rgba(107,33,168,0.9))',
+          dotColor: '#c084fc'
+        },
+        {
+          text: 'الله أكبر',
+          file: 'takbir.mp3',
+          ballColor: 0xfacc15,
+          ballEmissive: 0xb45309,
+          platStatic: 0x78350f,
+          platMove: 0x92400e,
+          platFade: 0xf59e0b,
+          uiGrad: 'linear-gradient(135deg, rgba(180,83,9,0.92), rgba(202,138,4,0.92))',
+          dotColor: '#facc15'
+        },
+        {
+          text: 'صلي على محمد',
+          file: 'salawat.mp3',
+          ballColor: 0x2dd4bf,
+          ballEmissive: 0x0d9488,
+          platStatic: 0x134e4a,
+          platMove: 0x115e59,
+          platFade: 0xfb7185,
+          uiGrad: 'linear-gradient(135deg, rgba(13,148,136,0.92), rgba(225,29,72,0.88))',
+          dotColor: '#2dd4bf'
+        }
+      ];
+      const TARGET_PER_DHIKR = 100;
+
+      // ================== AUDIO & DHIKR LOCK SYSTEM ==================
+      let isMuted = false;
+      let audioCtx = null;
+      const dhikrAudios = {};
+      let dhikrSpeaking = false; // Locks next jump until current dhikr finishes!
+      let dhikrUnlockTimer = null;
+
+      function initAudio() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        DHIKR_LIST.forEach((d) => {
+          if (!dhikrAudios[d.file]) {
+            const a = new Audio(d.file);
+            a.preload = 'auto';
+            dhikrAudios[d.file] = a;
+          }
+        });
+      }
+
+      function playTone(freq, duration, type = 'sine', vol = 0.09, slideTo = null) {
+        if (isMuted || !audioCtx) return;
+        try {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+          if (slideTo) {
+            osc.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + duration);
+          }
+          gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + duration);
+        } catch (e) {}
+      }
+
+      function playJumpSFX() { playTone(260, 0.14, 'triangle', 0.08, 520); }
+      function playLandSFX() { playTone(180, 0.09, 'sine', 0.07, 110); }
+      function playPortalSFX() {
+        playTone(440, 0.25, 'sine', 0.1, 660);
+        setTimeout(() => playTone(660, 0.35, 'sine', 0.1, 880), 160);
+      }
+
+      function setJumpLocked(locked, label = 'اقفز') {
+        dhikrSpeaking = locked;
+        if (locked) {
+          jumpBtn.classList.add('cooldown');
+          jumpBtn.textContent = label;
+          jumpBtn.disabled = true;
+        } else {
+          jumpBtn.classList.remove('cooldown');
+          jumpBtn.textContent = 'اقفز';
+          jumpBtn.disabled = false;
+        }
+      }
+
+      function releaseDhikrLock() {
+        if (dhikrUnlockTimer) {
+          clearTimeout(dhikrUnlockTimer);
+          dhikrUnlockTimer = null;
+        }
+        setJumpLocked(false);
+      }
+
+      function speakFallback(text, onDone) {
+        if (isMuted || !('speechSynthesis' in window)) {
+          setTimeout(onDone, 650);
+          return;
+        }
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.lang = 'ar-SA';
+          utter.rate = 0.95;
+          utter.onend = onDone;
+          utter.onerror = onDone;
+          window.speechSynthesis.speak(utter);
+          // Safety unlock max 2.2s
+          dhikrUnlockTimer = setTimeout(onDone, 2200);
+        } catch (e) {
+          setTimeout(onDone, 650);
+        }
+      }
+
+      function playDhikrWithLock(index) {
+        releaseDhikrLock();
+        setJumpLocked(true, 'اذكر...');
+        const item = DHIKR_LIST[index];
+
+        if (isMuted) {
+          dhikrUnlockTimer = setTimeout(releaseDhikrLock, 650);
+          return;
+        }
+
+        const audio = dhikrAudios[item.file];
+        if (audio) {
+          audio.currentTime = 0;
+          audio.onended = releaseDhikrLock;
+          audio.onerror = () => speakFallback(item.text, releaseDhikrLock);
+          const p = audio.play();
+          if (p !== undefined) {
+            p.then(() => {
+              // Safety fallback in case onended doesn't fire on some mobile browsers
+              const ms = Number.isFinite(audio.duration) && audio.duration > 0
+                ? Math.min(3500, Math.ceil(audio.duration * 1000) + 150)
+                : 1800;
+              dhikrUnlockTimer = setTimeout(releaseDhikrLock, ms);
+            }).catch(() => speakFallback(item.text, releaseDhikrLock));
+          } else {
+            dhikrUnlockTimer = setTimeout(releaseDhikrLock, 1200);
+          }
+        } else {
+          speakFallback(item.text, releaseDhikrLock);
+        }
+      }
+
+      // ================== DOM ELEMENTS ==================
+      const canvas = document.getElementById('game-canvas');
+      const scoreEl = document.getElementById('score-val');
+      const bestEl = document.getElementById('best-val');
+      const totalEl = document.getElementById('total-val');
+      const dhikrCurrentEl = document.getElementById('dhikr-current');
+      const dhikrCountEl = document.getElementById('dhikr-count');
+      const dhikrBarEl = document.getElementById('dhikr-bar');
+      const stageLabelEl = document.getElementById('stage-label');
+      const dhikrBannerEl = document.getElementById('dhikr-banner');
+      const muteBtn = document.getElementById('mute-btn');
+      const jumpBtn = document.getElementById('jump-btn');
+      const startOverlay = document.getElementById('start-overlay');
+      const gameoverOverlay = document.getElementById('gameover-overlay');
+      const portalOverlay = document.getElementById('portal-overlay');
+      const nextDhikrTextEl = document.getElementById('next-dhikr-text');
+
+      let bestScore = parseInt(localStorage.getItem('jump_dhikr_best') || '0', 10);
+      bestEl.textContent = bestScore;
+
+      function showDhikrBanner(text) {
+        dhikrBannerEl.textContent = text;
+        dhikrBannerEl.style.background = DHIKR_LIST[dhikrIndex].uiGrad;
+        dhikrBannerEl.classList.remove('dhikr-banner-anim');
+        void dhikrBannerEl.offsetWidth;
+        dhikrBannerEl.classList.add('dhikr-banner-anim');
+      }
+
+      // Build Mode Selection Grids (Start & Game Over)
+      function buildModeButtons(containerId, onSelect) {
+        const container = document.getElementById(containerId);
+        container.innerHTML = '';
+        DHIKR_LIST.forEach((d, idx) => {
+          const btn = document.createElement('button');
+          btn.className = 'mode-btn' + (idx === 4 ? ' full' : '');
+          btn.innerHTML = `<span class="mode-dot" style="background:${d.dotColor}"></span><span>${d.text}</span>`;
+          btn.addEventListener('click', () => onSelect(idx));
+          container.appendChild(btn);
+        });
+      }
+
+      // ================== THREE.JS SETUP ==================
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x1b0803);
+      scene.fog = new THREE.FogExp2(0x280c04, 0.022);
+
+      const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 140);
+      camera.position.set(0, 6.2, 10.5);
+
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      // Lights
+      scene.add(new THREE.AmbientLight(0xffd2a6, 0.75));
+      const dirLight = new THREE.DirectionalLight(0xfff1dc, 0.92);
+      dirLight.position.set(10, 20, 12);
+      scene.add(dirLight);
+
+      const lavaLight = new THREE.PointLight(0xff5a1f, 2.2, 48);
+      lavaLight.position.set(0, -1, 0);
+      scene.add(lavaLight);
+
+      // Lava Sea (Always stays volcanic red/orange!)
+      const lavaGeo = new THREE.PlaneGeometry(180, 260, 28, 28);
+      const lavaMat = new THREE.MeshStandardMaterial({
+        color: 0xcc2b00,
+        emissive: 0xff4500,
+        emissiveIntensity: 0.9,
+        roughness: 0.55,
+        metalness: 0.1
+      });
+      const lava = new THREE.Mesh(lavaGeo, lavaMat);
+      lava.rotation.x = -Math.PI / 2;
+      lava.position.y = -4.5;
+      scene.add(lava);
+
+      // Player Sphere
+      const BALL_RADIUS = 0.55;
+      const ballGeo = new THREE.SphereGeometry(BALL_RADIUS, 24, 24);
+      const ballMat = new THREE.MeshStandardMaterial({
+        color: DHIKR_LIST[0].ballColor,
+        emissive: DHIKR_LIST[0].ballEmissive,
+        emissiveIntensity: 0.45,
+        roughness: 0.25,
+        metalness: 0.15
+      });
+      const ball = new THREE.Mesh(ballGeo, ballMat);
+      scene.add(ball);
+
+      // Portal Group
+      const portalGroup = new THREE.Group();
+      const ringGeo = new THREE.TorusGeometry(2.3, 0.26, 12, 32);
+      const ringMat = new THREE.MeshStandardMaterial({
+        color: 0x86efac,
+        emissive: 0x22c55e,
+        emissiveIntensity: 1.6,
+        roughness: 0.2
+      });
+      const portalRing = new THREE.Mesh(ringGeo, ringMat);
+      const innerGeo = new THREE.CircleGeometry(2.05, 32);
+      const innerMat = new THREE.MeshBasicMaterial({
+        color: 0xbbf7d0,
+        transparent: true,
+        opacity: 0.55,
+        side: THREE.DoubleSide
+      });
+      const portalInner = new THREE.Mesh(innerGeo, innerMat);
+      portalGroup.add(portalRing, portalInner);
+      portalGroup.visible = false;
+      scene.add(portalGroup);
+
+      // ================== GAME STATE ==================
+      let state = 'menu';
+      let platforms = [];
+      let dhikrIndex = 0;
+      let dhikrCount = 0;
+      let totalLandings = 0;
+      let score = 0;
+      let lastPlatformId = 0;
+      let zigzagDir = 1; // Forces alternating left/right zig-zag path
+
+      // Calibrated Jump Physics (lands cleanly from A to B!)
+      const GRAVITY = -26;
+      const JUMP_VEL_Y = 11.2;
+      const JUMP_SPEED_Z = -7.2;
+      let velY = 0;
+      let velZ = 0;
+      let onGround = true;
+      let currentPlatform = null;
+
+      const dpadState = { up: false, down: false, left: false, right: false };
+      const keys = {};
+
+      const platGeo = new THREE.BoxGeometry(1, 0.55, 1);
+
+      function applyTheme(index) {
+        const theme = DHIKR_LIST[index];
+        ballMat.color.setHex(theme.ballColor);
+        ballMat.emissive.setHex(theme.ballEmissive);
+        dhikrCurrentEl.style.background = theme.uiGrad;
+        ringMat.color.setHex(theme.ballColor);
+        ringMat.emissive.setHex(theme.ballEmissive);
+      }
+
+      function getStage(count) {
+        if (count < 25) return { num: 1, name: 'المرحلة 1: ثبات واختفاء سريع' };
+        if (count < 50) return { num: 2, name: 'المرحلة 2: متحركة + مختفية' };
+        if (count < 75) return { num: 3, name: 'المرحلة 3: صعود وهبوط' };
+        return { num: 4, name: 'المرحلة 4: التحدي الكامل' };
+      }
+
+      function createPlatform(z, baseX, baseY, isFirst = false) {
+        const stage = getStage(dhikrCount).num;
+        const theme = DHIKR_LIST[dhikrIndex];
+        const width = isFirst ? 5.0 : (stage === 4 ? 2.8 : 3.2);
+        const depth = isFirst ? 5.0 : 3.1;
+
+        let type = 'static';
+        if (!isFirst) {
+          const r = Math.random();
+          if (stage === 1) {
+            type = r < 0.35 ? 'fade' : 'static';
+          } else if (stage === 2) {
+            if (r < 0.32) type = 'moveFade';      // Moves AND fades!
+            else if (r < 0.65) type = 'moveX';
+            else if (r < 0.85) type = 'fade';
+            else type = 'static';
+          } else if (stage === 3) {
+            if (r < 0.42) type = 'moveY';
+            else if (r < 0.72) type = 'moveFade';
+            else type = 'moveX';
+          } else {
+            if (r < 0.35) type = 'moveFade';
+            else if (r < 0.68) type = 'both';
+            else if (r < 0.86) type = 'moveY';
+            else type = 'fade';
+          }
+        }
+
+        const isFadeType = type === 'fade' || type === 'moveFade';
+        const colorHex = isFadeType ? theme.platFade : (type === 'static' ? theme.platStatic : theme.platMove);
+
+        const mat = new THREE.MeshStandardMaterial({
+          color: colorHex,
+          roughness: 0.75,
+          metalness: 0.12,
+          transparent: true,
+          opacity: 1
+        });
+        const mesh = new THREE.Mesh(platGeo, mat);
+        mesh.scale.set(width, 1, depth);
+        mesh.position.set(baseX, baseY, z);
+        scene.add(mesh);
+
+        const p = {
+          id: ++lastPlatformId,
+          mesh,
+          mat,
+          baseX,
+          baseY,
+          z,
+          width,
+          depth,
+          type,
+          isFadeType,
+          counted: isFirst,
+          phase: Math.random() * Math.PI * 2,
+          speed: 1.05 + Math.random() * 0.65 + (stage * 0.12),
+          ampX: 1.5 + Math.random() * 0.9,
+          ampY: 0.75 + Math.random() * 0.4,
+          // Fast-disappear-after-landing timer (for fade / moveFade)
+          steppedOn: false,
+          collapseTimer: 0,
+          hidden: false,
+          respawnTimer: 0,
+          prevX: baseX,
+          prevY: baseY
+        };
+        platforms.push(p);
+        return p;
+      }
+
+      function spawnNextPlatform() {
+        const prev = platforms[platforms.length - 1];
+        const gapZ = 5.4 + Math.random() * 0.8;
+        const nextZ = prev.z - gapZ;
+
+        // Zig-zag left and right so path is NOT a straight line!
+        zigzagDir *= -1;
+        const stepX = zigzagDir * (2.2 + Math.random() * 1.4);
+        const nextX = Math.max(-4.2, Math.min(4.2, prev.baseX + stepX));
+        const nextY = Math.max(-1.0, Math.min(1.4, prev.baseY + (Math.random() - 0.5) * 0.7));
+        createPlatform(nextZ, nextX, nextY, false);
+      }
+
+      function updateHUD() {
+        scoreEl.textContent = score;
+        totalEl.textContent = totalLandings;
+        bestEl.textContent = bestScore;
+        dhikrCurrentEl.textContent = DHIKR_LIST[dhikrIndex].text;
+        dhikrCountEl.textContent = dhikrCount;
+        dhikrBarEl.style.width = `${Math.min(100, (dhikrCount / TARGET_PER_DHIKR) * 100)}%`;
+        stageLabelEl.textContent = getStage(dhikrCount).name;
+      }
+
+      function clearPlatforms() {
+        platforms.forEach((p) => scene.remove(p.mesh));
+        platforms = [];
+      }
+
+      function resetWorld(keepStats = false) {
+        releaseDhikrLock();
+        clearPlatforms();
+        portalGroup.visible = false;
+        zigzagDir = 1;
+        if (!keepStats) {
+          dhikrCount = 0;
+          totalLandings = 0;
+          score = 0;
+        }
+        applyTheme(dhikrIndex);
+        const first = createPlatform(0, 0, 0, true);
+        for (let i = 0; i < 10; i++) spawnNextPlatform();
+
+        currentPlatform = first;
+        onGround = true;
+        velY = 0;
+        velZ = 0;
+        ball.position.set(0, 0.275 + BALL_RADIUS, 0);
+        camera.position.set(0, 6.2, 10.5);
+        updateHUD();
+      }
+
+      function startGame(selectedIndex = dhikrIndex) {
+        initAudio();
+        dhikrIndex = selectedIndex;
+        startOverlay.classList.add('hidden');
+        gameoverOverlay.classList.add('hidden');
+        resetWorld(false);
+        state = 'playing';
+      }
+
+      function triggerGameOver() {
+        state = 'gameover';
+        releaseDhikrLock();
+        if (score > bestScore) {
+          bestScore = score;
+          localStorage.setItem('jump_dhikr_best', String(bestScore));
+        }
+        document.getElementById('go-score').textContent = score;
+        document.getElementById('go-best').textContent = bestScore;
+        document.getElementById('go-total').textContent = totalLandings;
+        document.getElementById('go-dhikr').textContent = `${dhikrCount}/100`;
+        gameoverOverlay.classList.remove('hidden');
+      }
+
+      function performJump() {
+        if (state !== 'playing' || !onGround || dhikrSpeaking) return;
+        initAudio();
+        onGround = false;
+        currentPlatform = null;
+        velY = JUMP_VEL_Y;
+        velZ = JUMP_SPEED_Z;
+        playJumpSFX();
+      }
+
+      function triggerPortalTransition() {
+        state = 'portal';
+        playPortalSFX();
+        const nextIdx = (dhikrIndex + 1) % DHIKR_LIST.length;
+        nextDhikrTextEl.textContent = `الذكر التالي: ${DHIKR_LIST[nextIdx].text}`;
+        portalOverlay.classList.add('active');
+
+        setTimeout(() => {
+          dhikrIndex = nextIdx;
+          dhikrCount = 0;
+          resetWorld(true);
+          portalOverlay.classList.remove('active');
+          state = 'playing';
+        }, 1900);
+      }
+
+      // Wire Mode Buttons
+      buildModeButtons('start-mode-grid', (idx) => startGame(idx));
+      buildModeButtons('go-mode-grid', (idx) => startGame(idx));
+      document.getElementById('start-btn').addEventListener('click', () => startGame(0));
+      document.getElementById('retry-btn').addEventListener('click', () => startGame(dhikrIndex));
+
+      muteBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        isMuted = !isMuted;
+        muteBtn.textContent = isMuted ? '🔇' : '🔊';
+      });
+
+      jumpBtn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        performJump();
+      });
+
+      document.querySelectorAll('.dpad-btn').forEach((btn) => {
+        const dir = btn.dataset.dir;
+        const press = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dpadState[dir] = true;
+          btn.classList.add('active');
+        };
+        const release = (e) => {
+          e.preventDefault();
+          dpadState[dir] = false;
+          btn.classList.remove('active');
+        };
+        btn.addEventListener('pointerdown', press);
+        btn.addEventListener('pointerup', release);
+        btn.addEventListener('pointerleave', release);
+        btn.addEventListener('pointercancel', release);
+      });
+
+      window.addEventListener('keydown', (e) => {
+        keys[e.code] = true;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          performJump();
+        }
+      });
+      window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // ================== MAIN LOOP ==================
+      let lastTime = performance.now();
+      let elapsed = 0;
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        elapsed += dt;
+
+        // Animate Lava (always red/orange volcanic!)
+        lava.material.emissiveIntensity = 0.78 + Math.sin(elapsed * 2.4) * 0.18;
+        lava.position.z = ball.position.z - 25;
+        lavaLight.position.set(ball.position.x, -1, ball.position.z - 6);
+
+        if (state === 'playing') {
+          for (const p of platforms) {
+            p.prevX = p.mesh.position.x;
+            p.prevY = p.mesh.position.y;
+
+            // Movement
+            if (p.type === 'moveX' || p.type === 'both' || p.type === 'moveFade') {
+              p.mesh.position.x = p.baseX + Math.sin(elapsed * p.speed + p.phase) * p.ampX;
+            }
+            if (p.type === 'moveY' || p.type === 'both') {
+              p.mesh.position.y = p.baseY + Math.sin(elapsed * (p.speed * 0.9) + p.phase) * p.ampY;
+            }
+
+            // Fast disappear after landing + reappear later
+            if (p.isFadeType) {
+              if (p.hidden) {
+                p.respawnTimer -= dt;
+                if (p.respawnTimer <= 0) {
+                  p.hidden = false;
+                  p.steppedOn = false;
+                  p.collapseTimer = 0;
+                  p.mat.opacity = 1;
+                  p.mat.emissive.setHex(0x000000);
+                  p.mesh.visible = true;
+                }
+              } else if (p.steppedOn) {
+                p.collapseTimer += dt;
+                // Visual warning flicker while counting down
+                p.mat.opacity = 0.35 + Math.abs(Math.sin(elapsed * 26)) * 0.6;
+                p.mat.emissive.setHex(0xff3300);
+                // Disappears quickly (0.95s after landing) so player must jump once dhikr finishes!
+                if (p.collapseTimer >= 0.95 && !dhikrSpeaking) {
+                  p.hidden = true;
+                  p.respawnTimer = 2.6;
+                  p.mesh.visible = false;
+                  if (currentPlatform === p) {
+                    currentPlatform = null;
+                    onGround = false;
+                    velY = -1;
+                  }
+                }
+              }
+            }
+          }
+
+          // 4-Way Movement
+          let inputX = 0;
+          let inputZ = 0;
+          if (dpadState.left || keys['ArrowLeft'] || keys['KeyA']) inputX -= 1;
+          if (dpadState.right || keys['ArrowRight'] || keys['KeyD']) inputX += 1;
+          if (dpadState.up || keys['ArrowUp'] || keys['KeyW']) inputZ -= 1;
+          if (dpadState.down || keys['ArrowDown'] || keys['KeyS']) inputZ += 1;
+
+          const groundSpeed = 5.2;
+          const airSteerSpeedX = 6.8;
+          const airAdjustSpeedZ = 3.8;
+
+          if (onGround && currentPlatform) {
+            ball.position.x += (currentPlatform.mesh.position.x - currentPlatform.prevX) + inputX * groundSpeed * dt;
+            ball.position.z += inputZ * groundSpeed * dt;
+            ball.position.y = currentPlatform.mesh.position.y + 0.275 + BALL_RADIUS;
+
+            const halfW = currentPlatform.width * 0.5 + 0.28;
+            const halfD = currentPlatform.depth * 0.5 + 0.28;
+            if (
+              Math.abs(ball.position.x - currentPlatform.mesh.position.x) > halfW ||
+              Math.abs(ball.position.z - currentPlatform.mesh.position.z) > halfD
+            ) {
+              onGround = false;
+              currentPlatform = null;
+              velY = -1;
+            }
+          } else {
+            velY += GRAVITY * dt;
+            ball.position.x += inputX * airSteerSpeedX * dt;
+            ball.position.z += (velZ + inputZ * airAdjustSpeedZ) * dt;
+            ball.position.y += velY * dt;
+
+            if (velY <= 0) {
+              for (const p of platforms) {
+                if (p.hidden) continue;
+                const topY = p.mesh.position.y + 0.275 + BALL_RADIUS;
+                const halfW = p.width * 0.5 + 0.34;
+                const halfD = p.depth * 0.5 + 0.34;
+                if (
+                  Math.abs(ball.position.x - p.mesh.position.x) <= halfW &&
+                  Math.abs(ball.position.z - p.mesh.position.z) <= halfD &&
+                  ball.position.y >= topY - 0.7 &&
+                  ball.position.y <= topY + 0.4
+                ) {
+                  ball.position.y = topY;
+                  velY = 0;
+                  velZ = 0;
+                  onGround = true;
+                  currentPlatform = p;
+                  playLandSFX();
+
+                  if (p.isFadeType && !p.steppedOn) {
+                    p.steppedOn = true;
+                    p.collapseTimer = 0;
+                  }
+
+                  if (!p.counted) {
+                    p.counted = true;
+                    dhikrCount++;
+                    totalLandings++;
+                    score += 10;
+                    if (score > bestScore) {
+                      bestScore = score;
+                      localStorage.setItem('jump_dhikr_best', String(bestScore));
+                    }
+                    playDhikrWithLock(dhikrIndex);
+                    showDhikrBanner(DHIKR_LIST[dhikrIndex].text);
+                    updateHUD();
+
+                    if (dhikrCount >= TARGET_PER_DHIKR) {
+                      portalGroup.position.set(p.mesh.position.x, p.mesh.position.y + 2.5, p.mesh.position.z - 2.6);
+                      portalGroup.visible = true;
+                      triggerPortalTransition();
+                    }
+                  }
+                  break;
+                }
+              }
+            }
+          }
+
+          while (platforms.length > 0 && platforms[platforms.length - 1].z > ball.position.z - 55) {
+            spawnNextPlatform();
+          }
+          while (platforms.length > 0 && platforms[0].z > ball.position.z + 14) {
+            scene.remove(platforms[0].mesh);
+            platforms.shift();
+          }
+
+          if (ball.position.y < -4.0) {
+            triggerGameOver();
+          }
+        }
+
+        const targetCamX = ball.position.x * 0.55;
+        const targetCamY = Math.max(4.5, ball.position.y + 4.8);
+        const targetCamZ = ball.position.z + 9.2;
+        camera.position.x += (targetCamX - camera.position.x) * 0.1;
+        camera.position.y += (targetCamY - camera.position.y) * 0.08;
+        camera.position.z += (targetCamZ - camera.position.z) * 0.14;
+        camera.lookAt(ball.position.x * 0.35, ball.position.y + 0.5, ball.position.z - 4.5);
+
+        if (portalGroup.visible) {
+          portalRing.rotation.z += dt * 1.6;
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      resetWorld(false);
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
